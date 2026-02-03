@@ -115,11 +115,8 @@ class PLogger:
         if self.log_path.exists() and self.log_path.stat().st_size > 0:
             with self.log_path.open('r', newline='', encoding='utf-8') as f:
                 reader = csv.reader(f)
-                try:
-                    header = next(reader, [])
-                    return header, list(reader)
-                except StopIteration:
-                    return self.header, []
+                header = next(reader, [])
+                return header, list(reader)
         return self.header, []
 
     @staticmethod
@@ -172,15 +169,12 @@ class PLogger:
             for i, line in enumerate(lines):
                 groups[line[name_idx]].append(i)
 
-            if not groups:
-                return 0
-
             largest_group_name = max(groups, key=lambda k: len(groups[k]))
             group_indices = groups[largest_group_name]
 
             if len(group_indices) < 2:
                 # Если в самой большой группе меньше 2х элементов, то просто удаляем самый старый из группы
-                return group_indices[0] if group_indices else 0
+                return group_indices[0]
 
             group_lines = [lines[i] for i in group_indices]
             sub_idx = self.__get_index_to_discard_by_metric(header, group_lines)
