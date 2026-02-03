@@ -1,0 +1,45 @@
+[tool.poetry]
+name = "plogger"
+version = "0.1.0"
+description = ""
+authors = ["Chu4hel <106600877+Chu4hel@users.noreply.github.com>"]
+license = "MIT"
+packages = [{ include = "plogger", from = "src" }]
+readme = "README.md"
+exclude = [
+    "tests/",
+    "site/",
+    "examples/",
+    "docs/",
+    ".github/",
+    ".idea/",
+    "__pycache__/",
+    "*.pyc",
+    "*.log",
+    "*.egg-info/",
+    ".vscode/",
+    ".ruff_cache/",
+    "coverage.xml",
+    ".coverage",
+    "PUBLISHING.md",
+    "project.txt",
+    "changelog.txt",
+]
+
+
+[tool.poetry.dependencies]
+python = ">=3.10"
+
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.pytest.ini_options]
+pythonpath = [
+    "src"
+]
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^9.0.2"
+pytest-cov = "^5.0.0"
