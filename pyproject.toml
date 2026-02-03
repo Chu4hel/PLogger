@@ -43,3 +43,4 @@ pythonpath = [
 [tool.poetry.group.dev.dependencies]
 pytest = "^9.0.2"
 pytest-cov = "^5.0.0"
+pytest-mock = "^3.14.0"
