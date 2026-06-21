@@ -128,7 +128,16 @@ class PLogger:
 
     # --- Блок алгоритмов ротации ---
     def __get_index_to_discard_by_metric(self, header: List[str], lines: List[List[str]]) -> int:
-        """Находит индекс записи, метрика которой наиболее близка к соседу."""
+        """Находит индекс записи, метрика которой наиболее близка к соседу.
+
+        Логика приоритетов удаления:
+        1. Сортировка по значению метрики.
+        2. Поиск пары соседних записей с минимальной разницей значений.
+        3. Из этой пары удаляется наиболее старая запись (с меньшим индексом).
+
+        TODO: Добавить поддержку парсинга временных штампов (ISO 8601) в качестве метрики,
+        конвертируя их в Unix timestamp (float) перед сравнением.
+        """
         if self.metric_column is None:
             return 0  # Fallback to FIFO if no metric column is specified
 
@@ -137,6 +146,8 @@ class PLogger:
             indexed_metrics = []
             for i, line in enumerate(lines):
                 try:
+                    # TODO: Вынести парсинг в _parse_metric_value, чтобы поддерживать
+                    # как стандартный float, так и ISO 8601 временные метки.
                     indexed_metrics.append((float(line[m_idx]), i))
                 except (ValueError, IndexError):
                     continue
@@ -152,6 +163,7 @@ class PLogger:
                 diff = indexed_metrics[i + 1][0] - indexed_metrics[i][0]
                 if diff < min_diff:
                     min_diff = diff
+                    # Из пары близких значений выбираем запись с меньшим исходным индексом (более старую)
                     target_idx = min(indexed_metrics[i][1], indexed_metrics[i + 1][1])
             return target_idx
 
@@ -159,7 +171,13 @@ class PLogger:
             return 0
 
     def __get_index_to_discard_by_group_metric(self, header: List[str], lines: List[List[str]]) -> int:
-        """Группирует по `group_column` и ищет близкие по `metric_column`."""
+        """Группирует по `group_column` и ищет близкие по `metric_column` внутри самой большой группы.
+
+        Логика приоритетов удаления:
+        1. Группировка всех записей по значению в group_column.
+        2. Выбор самой большой группы по количеству записей (для дедупликации частых логов).
+        3. Запуск пометрового удаления (by_metric) внутри выбранной группы.
+        """
         if self.group_column is None or self.metric_column is None:
             return 0  # Fallback to FIFO
 
@@ -169,6 +187,7 @@ class PLogger:
             for i, line in enumerate(lines):
                 groups[line[name_idx]].append(i)
 
+            # Выбираем самую большую группу
             largest_group_name = max(groups, key=lambda k: len(groups[k]))
             group_indices = groups[largest_group_name]
 
@@ -182,3 +201,4 @@ class PLogger:
 
         except (ValueError, IndexError):
             return 0
+
