@@ -5,6 +5,7 @@
 и настраиваемых стратегий ротации логов.
 """
 import csv
+import logging
 import threading
 from collections import defaultdict
 from datetime import datetime
@@ -25,7 +26,11 @@ class PLogger:
             max_entries: int,
             rotation_strategy: str = 'fifo',  # 'fifo', 'by_metric', 'by_group_metric'
             metric_column: Optional[str] = None,
-            group_column: Optional[str] = None
+            group_column: Optional[str] = None,
+            validator: Optional[
+                Callable[[Dict[str, Any]], Dict[str, Any]]
+            ] = None,
+            strict_validation: bool = False
     ):
         """
         Инициализирует логгер для одного файла.
@@ -37,12 +42,22 @@ class PLogger:
             rotation_strategy: Стратегия ротации ('fifo', 'by_metric', 'by_group_metric').
             metric_column: Имя колонки, используемой для метрики при ротации.
             group_column: Имя колонки, используемой для группировки при ротации.
+            validator: Вызываемый объект для валидации и трансформации данных
+                перед записью. Принимает копию словаря данных и возвращает
+                словарь для записи.
+            strict_validation: Если True, ошибка валидатора пробрасывается
+                как ValueError. Если False, ошибка логируется, а записываются
+                исходные данные.
         """
         self.log_path: Path = log_path
         self.header: List[str] = ["timestamp"] + header
         self._max_entries: int = max_entries
         self.metric_column: Optional[str] = metric_column
         self.group_column: Optional[str] = group_column
+        self.validator: Optional[
+            Callable[[Dict[str, Any]], Dict[str, Any]]
+        ] = validator
+        self.strict_validation: bool = strict_validation
         self._lock: threading.Lock = threading.Lock()
 
         self._rotation_strategies: Dict[str, Callable] = {
@@ -71,12 +86,22 @@ class PLogger:
         Записывает одну строку данных в лог.
 
         Args:
-            data: Словарь, где ключи - это имена колонок из `header` (кроме 'timestamp').
+            data: Словарь, где ключи - это имена колонок из `header`
+                (кроме 'timestamp').
+
+        Raises:
+            ValueError: Если задан `validator`, включен `strict_validation`
+                и валидатор завершился с исключением.
         """
         with self._lock:
+            validated_data = self.__validate(data)
             try:
-                # Убираем None значения, чтобы не писать лишнего
-                clean_data = {k: v for k, v in data.items() if v is not None}
+                # Убираем None значения и ключи вне header
+                clean_data = {
+                    key: value
+                    for key, value in validated_data.items()
+                    if value is not None and key in self.header
+                }
 
                 header, lines = self.__read_log_data()
 
@@ -95,6 +120,37 @@ class PLogger:
                 self.__write_log_data(self.log_path, header, lines)
             except Exception as e:
                 print(f"Ошибка при записи в лог {self.log_path.name}: {e}")
+
+    def __validate(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        """Применяет пользовательский валидатор к копии данных.
+
+        Args:
+            data: Исходные данные для записи.
+
+        Returns:
+            Валидированные данные или исходные данные, если валидатор
+            не задан либо завершился ошибкой в нестрогом режиме.
+
+        Raises:
+            ValueError: Если валидатор завершился ошибкой и включен
+                строгий режим валидации.
+        """
+        if self.validator is None:
+            return data
+
+        data_copy = data.copy()
+        try:
+            return self.validator(data_copy)
+        except Exception as error:
+            if self.strict_validation:
+                raise ValueError(
+                    f"Data validation failed: {error}"
+                ) from error
+
+            logging.getLogger("plogger").warning(
+                f"Validation failed: {error}"
+            )
+            return data
 
     def __init_log_file(self) -> None:
         """Проверяет наличие файла и создает его с заголовком, если он отсутствует."""
