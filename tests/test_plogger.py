@@ -1,5 +1,6 @@
 # tests/test_plogger.py
 import csv
+import logging
 import threading
 import time
 from pathlib import Path
@@ -288,3 +289,150 @@ def test_read_data_from_deleted_log(log_dir: Path):
     lines = read_log_file(log_path)
     assert len(lines) == 1
     assert lines[0]['msg'] == 'a'
+
+
+def test_validator_transforms_data(log_dir: Path):
+    """Тестирует трансформацию данных пользовательским валидатором."""
+    log_path = log_dir / "validator_transform.csv"
+
+    def validator(data: Dict[str, Any]) -> Dict[str, Any]:
+        validated = data.copy()
+        validated["duration"] = int(validated["duration"])
+        validated["status"] = validated["status"].upper()
+        return validated
+
+    logger = PLogger(
+        log_path=log_path,
+        header=["event", "duration", "status"],
+        max_entries=10,
+        validator=validator,
+    )
+
+    logger.log({"event": "request", "duration": "42", "status": "ok"})
+
+    lines = read_log_file(log_path)
+    assert len(lines) == 1
+    assert lines[0]["event"] == "request"
+    assert lines[0]["duration"] == "42"
+    assert lines[0]["status"] == "OK"
+
+
+def test_validator_receives_copy_and_does_not_mutate_input(log_dir: Path):
+    """Тестирует, что валидатор получает копию входных данных."""
+    log_path = log_dir / "validator_copy.csv"
+
+    def validator(data: Dict[str, Any]) -> Dict[str, Any]:
+        data["message"] = "transformed"
+        return data
+
+    logger = PLogger(
+        log_path=log_path,
+        header=["message"],
+        max_entries=10,
+        validator=validator,
+    )
+    original = {"message": "original"}
+
+    logger.log(original)
+
+    assert original == {"message": "original"}
+    lines = read_log_file(log_path)
+    assert lines[0]["message"] == "transformed"
+
+
+def test_validator_filters_unknown_keys(log_dir: Path):
+    """Тестирует отбрасывание ключей, отсутствующих в header."""
+    log_path = log_dir / "validator_filter.csv"
+
+    def validator(data: Dict[str, Any]) -> Dict[str, Any]:
+        validated = data.copy()
+        validated["unknown"] = "ignored"
+        return validated
+
+    logger = PLogger(
+        log_path=log_path,
+        header=["message"],
+        max_entries=10,
+        validator=validator,
+    )
+
+    logger.log({"message": "hello"})
+
+    with log_path.open('r', newline='', encoding='utf-8') as f:
+        rows = list(csv.reader(f))
+    assert rows[0] == ["timestamp", "message"]
+    assert rows[1][1] == "hello"
+    assert len(rows[1]) == 2
+
+
+def test_validator_non_strict_mode_logs_warning_and_writes_original(
+        log_dir: Path, caplog):
+    """Тестирует нестрогий режим: предупреждение и исходные данные."""
+    log_path = log_dir / "validator_non_strict.csv"
+
+    def validator(data: Dict[str, Any]) -> Dict[str, Any]:
+        data["message"] = "mutated"
+        raise RuntimeError("boom")
+
+    logger = PLogger(
+        log_path=log_path,
+        header=["message"],
+        max_entries=10,
+        validator=validator,
+        strict_validation=False,
+    )
+
+    with caplog.at_level(logging.WARNING, logger="plogger"):
+        logger.log({"message": "original"})
+
+    lines = read_log_file(log_path)
+    assert lines[0]["message"] == "original"
+    assert any(
+        record.name == "plogger"
+        and record.message == "Validation failed: boom"
+        for record in caplog.records
+    )
+
+
+def test_validator_strict_mode_raises_value_error(log_dir: Path):
+    """Тестирует строгий режим: ошибка валидатора оборачивается в ValueError."""
+    log_path = log_dir / "validator_strict.csv"
+
+    def validator(data: Dict[str, Any]) -> Dict[str, Any]:
+        raise RuntimeError("boom")
+
+    logger = PLogger(
+        log_path=log_path,
+        header=["message"],
+        max_entries=10,
+        validator=validator,
+        strict_validation=True,
+    )
+
+    with pytest.raises(ValueError, match="Data validation failed: boom"):
+        logger.log({"message": "original"})
+
+    assert read_log_file(log_path) == []
+
+
+def test_validator_strict_mode_success(log_dir: Path):
+    """Тестирует успешную запись в строгом режиме валидации."""
+    log_path = log_dir / "validator_strict_success.csv"
+
+    def validator(data: Dict[str, Any]) -> Dict[str, Any]:
+        validated = data.copy()
+        validated["value"] = validated["value"] * 2
+        return validated
+
+    logger = PLogger(
+        log_path=log_path,
+        header=["value"],
+        max_entries=10,
+        validator=validator,
+        strict_validation=True,
+    )
+
+    logger.log({"value": 21})
+
+    lines = read_log_file(log_path)
+    assert lines[0]["value"] == "42"
