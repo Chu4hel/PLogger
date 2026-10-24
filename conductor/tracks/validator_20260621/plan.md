@@ -1,11 +1,11 @@
 # План реализации: Поддержка кастомных валидаторов в PLogger
 
 ## Фаза 1: Разработка валидатора и базовые тесты
-- [ ] Task: Разработка падающих тестов для кастомной валидации
-    - [ ] Написать тесты в [test_plogger.py](file:///D:/PROJECTS/PLogger/tests/test_plogger.py) для успешной валидации и трансформации данных
-    - [ ] Написать тесты для проверки защиты от побочных эффектов мутаций словаря (`data.copy()`)
-    - [ ] Написать тесты для проверки строгого режима (`strict_validation=True`) с выбросом `ValueError`
-    - [ ] Написать тесты для проверки нестрогого режима (`strict_validation=False`) с перехватом ошибки и отправкой предупреждения через `logging.getLogger("plogger").warning`
+- [x] Task: Разработка падающих тестов для кастомной валидации [693a18b]
+    - [x] Написать тесты в [test_plogger.py](file:///D:/PROJECTS/PLogger/tests/test_plogger.py) для успешной валидации и трансформации данных
+    - [x] Написать тесты для проверки защиты от побочных эффектов мутаций словаря (`data.copy()`)
+    - [x] Написать тесты для проверки строгого режима (`strict_validation=True`) с выбросом `ValueError`
+    - [x] Написать тесты для проверки нестрогого режима (`strict_validation=False`) с перехватом ошибки и отправкой предупреждения через `logging.getLogger("plogger").warning`
 - [ ] Task: Реализация поддержки валидатора в PLogger
     - [ ] Добавить параметры `validator` и `strict_validation` в `__init__` класса `PLogger` в [plogger.py](file:///D:/PROJECTS/PLogger/src/plogger/plogger.py)
     - [ ] Реализовать логику валидации, копирования данных и обработки исключений в методе `log()` в [plogger.py](file:///D:/PROJECTS/PLogger/src/plogger/plogger.py)
