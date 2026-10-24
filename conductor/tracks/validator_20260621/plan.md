@@ -1,6 +1,6 @@
 # План реализации: Поддержка кастомных валидаторов в PLogger
 
-## Фаза 1: Разработка валидатора и базовые тесты
+## Фаза 1: Разработка валидатора и базовые тесты [checkpoint: 37d84bb]
 - [x] Task: Разработка падающих тестов для кастомной валидации [693a18b]
     - [x] Написать тесты в [test_plogger.py](file:///D:/PROJECTS/PLogger/tests/test_plogger.py) для успешной валидации и трансформации данных
     - [x] Написать тесты для проверки защиты от побочных эффектов мутаций словаря (`data.copy()`)
@@ -10,7 +10,7 @@
     - [x] Добавить параметры `validator` и `strict_validation` в `__init__` класса `PLogger` в [plogger.py](file:///D:/PROJECTS/PLogger/src/plogger/plogger.py)
     - [x] Реализовать логику валидации, копирования данных и обработки исключений в методе `log()` в [plogger.py](file:///D:/PROJECTS/PLogger/src/plogger/plogger.py)
     - [x] Убедиться, что все новые и старые тесты успешно проходят (зеленая фаза)
-- [~] Task: Conductor - User Manual Verification 'Фаза 1: Разработка валидатора и базовые тесты' (Protocol in workflow.md)
+- [x] Task: Conductor - User Manual Verification 'Фаза 1: Разработка валидатора и базовые тесты' (Protocol in workflow.md) [37d84bb]
 
 ## Фаза 2: Интеграционное тестирование и документация
 - [ ] Task: Разработка интеграционных тестов и документирование
