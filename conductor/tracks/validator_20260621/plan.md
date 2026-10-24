@@ -6,11 +6,11 @@
     - [x] Написать тесты для проверки защиты от побочных эффектов мутаций словаря (`data.copy()`)
     - [x] Написать тесты для проверки строгого режима (`strict_validation=True`) с выбросом `ValueError`
     - [x] Написать тесты для проверки нестрогого режима (`strict_validation=False`) с перехватом ошибки и отправкой предупреждения через `logging.getLogger("plogger").warning`
-- [ ] Task: Реализация поддержки валидатора в PLogger
-    - [ ] Добавить параметры `validator` и `strict_validation` в `__init__` класса `PLogger` в [plogger.py](file:///D:/PROJECTS/PLogger/src/plogger/plogger.py)
-    - [ ] Реализовать логику валидации, копирования данных и обработки исключений в методе `log()` в [plogger.py](file:///D:/PROJECTS/PLogger/src/plogger/plogger.py)
-    - [ ] Убедиться, что все новые и старые тесты успешно проходят (зеленая фаза)
-- [ ] Task: Conductor - User Manual Verification 'Фаза 1: Разработка валидатора и базовые тесты' (Protocol in workflow.md)
+- [x] Task: Реализация поддержки валидатора в PLogger [fff3540]
+    - [x] Добавить параметры `validator` и `strict_validation` в `__init__` класса `PLogger` в [plogger.py](file:///D:/PROJECTS/PLogger/src/plogger/plogger.py)
+    - [x] Реализовать логику валидации, копирования данных и обработки исключений в методе `log()` в [plogger.py](file:///D:/PROJECTS/PLogger/src/plogger/plogger.py)
+    - [x] Убедиться, что все новые и старые тесты успешно проходят (зеленая фаза)
+- [~] Task: Conductor - User Manual Verification 'Фаза 1: Разработка валидатора и базовые тесты' (Protocol in workflow.md)
 
 ## Фаза 2: Интеграционное тестирование и документация
 - [ ] Task: Разработка интеграционных тестов и документирование
