@@ -12,10 +12,10 @@
     - [x] Убедиться, что все новые и старые тесты успешно проходят (зеленая фаза)
 - [x] Task: Conductor - User Manual Verification 'Фаза 1: Разработка валидатора и базовые тесты' (Protocol in workflow.md) [37d84bb]
 
-## Фаза 2: Интеграционное тестирование и документация
+## Фаза 2: Интеграционное тестирование и документация [checkpoint: ca29736]
 - [x] Task: Разработка интеграционных тестов и документирование [450e37c]
     - [x] Написать тест интеграции PLogger с Pydantic моделью в качестве валидатора
     - [x] Обновить Google-style docstrings для класса `PLogger` и его методов в [plogger.py](file:///D:/PROJECTS/PLogger/src/plogger/plogger.py)
     - [x] Добавить описание новых параметров `validator` и `strict_validation` с примерами (включая пример с Pydantic) в [README.md](file:///D:/PROJECTS/PLogger/README.md) и [README_RU.md](file:///D:/PROJECTS/PLogger/docs/README_RU.md)
     - [x] Проверить общее покрытие тестами проекта (должно превышать 80%)
-- [~] Task: Conductor - User Manual Verification 'Фаза 2: Интеграционное тестирование и документация' (Protocol in workflow.md)
+- [x] Task: Conductor - User Manual Verification 'Фаза 2: Интеграционное тестирование и документация' (Protocol in workflow.md) [ca29736]
