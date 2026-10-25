@@ -7,7 +7,16 @@ from pathlib import Path
 from typing import List, Dict, Any
 
 import pytest
+from pydantic import BaseModel, Field
 from plogger import PLogger
+
+
+class RequestMetric(BaseModel):
+    """Pydantic-модель метрики запроса для интеграционного теста."""
+
+    event: str
+    duration: int = Field(ge=0)
+    status: str
 
 
 @pytest.fixture
@@ -436,3 +445,49 @@ def test_validator_strict_mode_success(log_dir: Path):
 
     lines = read_log_file(log_path)
     assert lines[0]["value"] == "42"
+
+
+def test_pydantic_model_integration(log_dir: Path):
+    """Тестирует интеграцию PLogger с Pydantic-моделью в качестве валидатора."""
+    log_path = log_dir / "pydantic_validator.csv"
+
+    def validator(data: Dict[str, Any]) -> Dict[str, Any]:
+        return RequestMetric(**data).model_dump()
+
+    logger = PLogger(
+        log_path=log_path,
+        header=["event", "duration", "status"],
+        max_entries=10,
+        validator=validator,
+    )
+
+    logger.log({"event": "request", "duration": "42", "status": "ok"})
+
+    lines = read_log_file(log_path)
+    assert lines[0]["event"] == "request"
+    assert lines[0]["duration"] == "42"
+    assert lines[0]["status"] == "ok"
+
+
+def test_pydantic_validation_error_in_strict_mode(log_dir: Path):
+    """Тестирует ошибку Pydantic-валидатора в строгом режиме."""
+    log_path = log_dir / "pydantic_strict_error.csv"
+
+    def validator(data: Dict[str, Any]) -> Dict[str, Any]:
+        return RequestMetric(**data).model_dump()
+
+    logger = PLogger(
+        log_path=log_path,
+        header=["event", "duration", "status"],
+        max_entries=10,
+        validator=validator,
+        strict_validation=True,
+    )
+
+    with pytest.raises(
+            ValueError,
+            match="(?s)Data validation failed: .*greater than or equal",
+            ):
+        logger.log({"event": "request", "duration": -1, "status": "ok"})
+
+    assert read_log_file(log_path) == []

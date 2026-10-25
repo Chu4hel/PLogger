@@ -44,3 +44,4 @@ pythonpath = [
 pytest = "^9.0.2"
 pytest-cov = "^5.0.0"
 pytest-mock = "^3.14.0"
+pydantic = "^2.14.1"
