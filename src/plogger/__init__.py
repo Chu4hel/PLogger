@@ -13,6 +13,7 @@ Key Features:
   - `fifo`: Standard first-in, first-out.
   - `by_metric`: Keeps outliers by removing entries with the smallest metric difference to their neighbors.
   - `by_group_metric`: Applies `by_metric` logic within the largest group of entries.
+- Optional custom validation and transformation of records before writing.
 - Simple, dictionary-based logging.
 - Automatic creation of log files and directories.
 
