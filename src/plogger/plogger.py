@@ -4,6 +4,7 @@
 производительности в CSV файлы с поддержкой потокобезопасной записи
 и настраиваемых стратегий ротации логов.
 """
+
 import csv
 import logging
 import threading
@@ -14,8 +15,7 @@ from typing import Any, Dict, List, Optional, Callable
 
 
 class PLogger:
-    """
-    Универсальный сервис для сбора и записи метрик производительности в один CSV файл.
+    """Универсальный сервис для сбора и записи метрик производительности в один CSV файл.
     Обеспечивает потокобезопасную запись и интеллектуальную ротацию логов.
     """
 
@@ -32,8 +32,7 @@ class PLogger:
             ] = None,
             strict_validation: bool = False
     ):
-        """
-        Инициализирует логгер для одного файла.
+        """Инициализирует логгер для одного файла.
 
         Args:
             log_path: Полный путь к файлу лога.
@@ -81,9 +80,38 @@ class PLogger:
         with self._lock:
             self._max_entries = value
 
-    def log(self, data: Dict[str, Any]) -> None:
+    def _parse_metric_value(self, value: str) -> Optional[float]:
+        """Parse a metric value, supporting both numeric float values and ISO 8601 timestamps.
+
+        Priority order:
+        1. Try parsing as ISO 8601 date/time string -> convert to Unix timestamp (float)
+        2. Try parsing as standard float (e.g., latency, status codes)
+        3. If both fail, return None
+
+        Args:
+            value: The string value to parse.
+
+        Returns:
+            Unix timestamp as float if successful, None if parsing fails.
         """
-        Записывает одну строку данных в лог.
+        # 1. Try parsing as ISO 8601 date/time string
+        try:
+            dt = datetime.fromisoformat(value)
+            return dt.timestamp()
+        except (ValueError, TypeError):
+            pass
+
+        # 2. Try parsing as standard float
+        try:
+            return float(value)
+        except (ValueError, TypeError):
+            pass
+
+        # 3. Both failed
+        return None
+
+    def log(self, data: Dict[str, Any]) -> None:
+        """Записывает одну строку данных в лог.
 
         Args:
             data: Словарь, где ключи - это имена колонок из `header`
@@ -129,7 +157,7 @@ class PLogger:
 
         Returns:
             Валидированные данные или исходные данные, если валидатор
-            не задан либо завершился ошибкой в нестрогом режиме.
+            не задан либо завершился ошибку в нестрогом режиме.
 
         Raises:
             ValueError: Если валидатор завершился ошибкой и включен
@@ -191,8 +219,8 @@ class PLogger:
         2. Поиск пары соседних записей с минимальной разницей значений.
         3. Из этой пары удаляется наиболее старая запись (с меньшим индексом).
 
-        TODO: Добавить поддержку парсинга временных штампов (ISO 8601) в качестве метрики,
-        конвертируя их в Unix timestamp (float) перед сравнением.
+        Now supports ISO 8601 timestamps via _parse_metric_value, converting them
+        to Unix timestamp (float) before comparison.
         """
         if self.metric_column is None:
             return 0  # Fallback to FIFO if no metric column is specified
@@ -202,9 +230,10 @@ class PLogger:
             indexed_metrics = []
             for i, line in enumerate(lines):
                 try:
-                    # TODO: Вынести парсинг в _parse_metric_value, чтобы поддерживать
-                    # как стандартный float, так и ISO 8601 временные метки.
-                    indexed_metrics.append((float(line[m_idx]), i))
+                    # Use _parse_metric_value to support both float and ISO 8601 timestamps
+                    parsed_value = self._parse_metric_value(line[m_idx])
+                    if parsed_value is not None:
+                        indexed_metrics.append((parsed_value, i))
                 except (ValueError, IndexError):
                     continue
 
@@ -257,4 +286,3 @@ class PLogger:
 
         except (ValueError, IndexError):
             return 0
-

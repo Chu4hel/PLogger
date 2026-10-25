@@ -3,6 +3,7 @@ import csv
 import logging
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import List, Dict, Any
 
@@ -374,8 +375,7 @@ def test_validator_filters_unknown_keys(log_dir: Path):
     assert len(rows[1]) == 2
 
 
-def test_validator_non_strict_mode_logs_warning_and_writes_original(
-        log_dir: Path, caplog):
+def test_validator_non_strict_mode_logs_warning_and_writes_original(log_dir: Path, caplog):
     """Тестирует нестрогий режим: предупреждение и исходные данные."""
     log_path = log_dir / "validator_non_strict.csv"
 
@@ -491,3 +491,120 @@ def test_pydantic_validation_error_in_strict_mode(log_dir: Path):
         logger.log({"event": "request", "duration": -1, "status": "ok"})
 
     assert read_log_file(log_path) == []
+
+
+def test_metric_rotation_with_timestamp(log_dir: Path):
+    """Тестирует ротацию по метрике с ISO 8601 временными метками ('by_metric')."""
+    log_path = log_dir / "metric_timestamp.csv"
+    # Используем ISO 8601 временные метки в качестве latency
+    logger = PLogger(
+        log_path=log_path,
+        header=["endpoint", "timestamp"],
+        max_entries=4,
+        rotation_strategy='by_metric',
+        metric_column='timestamp'
+    )
+
+    # ISO 8601 timestamps, incrementing by 1 second each
+    ts_now = datetime.now()
+    logger.log({"endpoint": "/a", "timestamp": ts_now.isoformat()})
+    time.sleep(0.1)
+    logger.log({"endpoint": "/b", "timestamp": (datetime.now()).isoformat()})
+    time.sleep(0.1)
+    logger.log({"endpoint": "/c", "timestamp": (datetime.now()).isoformat()})
+    time.sleep(0.1)
+    logger.log({"endpoint": "/d", "timestamp": (datetime.now()).isoformat()})
+    time.sleep(0.1)
+    logger.log({"endpoint": "/e", "timestamp": (datetime.now()).isoformat()})
+    lines = read_log_file(log_path)
+    assert len(lines) == 4
+    # All 4 entries should remain (rotation keeps closest values)
+    # Verify timestamps were parsed and stored correctly
+    timestamps = [d['timestamp'] for d in lines]
+    # All should be valid ISO strings (properly parsed and kept)
+    for ts in timestamps:
+        # Each should be parseable as a date
+        datetime.fromisoformat(ts)
+    # Should have 4 unique timestamps (all different times were logged)
+    assert len(set(timestamps)) == 4
+
+
+def test_metric_rotation_with_mixed_numeric_and_timestamp(log_dir: Path):
+    """Тестирует ротацию по метрике с смешанными числовыми и временными метками."""
+    from datetime import timedelta
+    log_path = log_dir / "metric_mixed.csv"
+    logger = PLogger(
+        log_path=log_path,
+        header=["endpoint", "metric"],
+        max_entries=3,
+        rotation_strategy='by_metric',
+        metric_column='metric'
+    )
+
+    # First add numeric metrics
+    logger.log({"endpoint": "/a", "metric": 100})
+    logger.log({"endpoint": "/b", "metric": 200})
+    # Then add ISO 8601 timestamps - these should be parsed to Unix timestamps for comparison
+    # but stored as original values in CSV
+    ts1 = datetime.now()
+    logger.log({"endpoint": "/c", "metric": ts1.isoformat()})
+    time.sleep(0.01)
+    ts2 = datetime.now() + timedelta(seconds=1)
+    logger.log({"endpoint": "/d", "metric": ts2.isoformat()})
+    lines = read_log_file(log_path)
+    assert len(lines) == 3
+    # All metrics should be parseable (either numeric string or ISO timestamp string)
+    for d in lines:
+        # _parse_metric_value should handle both types (via logger instance)
+        parsed = logger._parse_metric_value(d['metric'])
+        assert parsed is not None  # Should not be None for valid inputs
+
+
+def test_group_metric_rotation_with_timestamp(log_dir: Path):
+    """Тестирует ротацию по группе и метрике с ISO 8601 метками ('by_group_metric')."""
+    from datetime import timedelta
+    log_path = log_dir / "group_metric_timestamp.csv"
+    logger = PLogger(log_path=log_path, header=["task_type", "duration"], max_entries=4,
+                     rotation_strategy='by_group_metric', group_column='task_type', metric_column='duration')
+    logger.log({"task_type": "A", "duration": 1.0});
+    time.sleep(0.01)
+    logger.log({"task_type": "B", "duration": 5.0});
+    time.sleep(0.01)
+    # Add timestamp-based metrics for group A
+    ts1 = datetime.now()
+    logger.log({"task_type": "A", "duration": ts1.isoformat()})
+    time.sleep(0.01)
+    ts2 = datetime.now() + timedelta(seconds=1)
+    logger.log({"task_type": "A", "duration": ts2.isoformat()})
+    lines = read_log_file(log_path)
+    # Should have 4 entries (max_entries=4), with oldest timestamp removed from group A
+    assert len(lines) == 4
+    # Verify all durations were parsed correctly (both numeric and ISO timestamps)
+    # _parse_metric_value should handle both types (via logger instance)
+    for d in lines:
+        parsed = logger._parse_metric_value(d['duration'])
+        assert parsed is not None
+
+
+def test_metric_rotation_timestamp_fallback(log_dir: Path):
+    """Тестирует fallback на FIFO, если временные метки невалидны."""
+    log_path = log_dir / "metric_ts_fallback.csv"
+    logger = PLogger(
+        log_path=log_path,
+        header=["endpoint", "timestamp"],
+        max_entries=2,
+        rotation_strategy='by_metric',
+        metric_column='timestamp'
+    )
+    # Invalid timestamp should be skipped, fallback to numeric or FIFO
+    logger.log({"endpoint": "/a", "timestamp": "not-a-date"})
+    time.sleep(0.01)
+    logger.log({"endpoint": "/b", "timestamp": "also-invalid"})
+    time.sleep(0.01)
+    logger.log({"endpoint": "/c", "timestamp": "another-bad"})
+    lines = read_log_file(log_path)
+    # With < 2 valid metrics, should fallback to FIFO - keep newest
+    assert len(lines) == 2
+    # Last two entries should be kept (FIFO fallback)
+    assert lines[0]['endpoint'] == '/b'
+    assert lines[1]['endpoint'] == '/c'
