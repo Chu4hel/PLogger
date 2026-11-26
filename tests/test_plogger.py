@@ -494,38 +494,31 @@ def test_pydantic_validation_error_in_strict_mode(log_dir: Path):
 
 
 def test_metric_rotation_with_timestamp(log_dir: Path):
-    """Тестирует ротацию по метрике с ISO 8601 временными метками ('by_metric')."""
+    """Тестирует ротацию по автоматическим ISO 8601 временным меткам ('by_metric')."""
     log_path = log_dir / "metric_timestamp.csv"
-    # Используем ISO 8601 временные метки в качестве latency
     logger = PLogger(
         log_path=log_path,
-        header=["endpoint", "timestamp"],
+        header=["endpoint"],
         max_entries=4,
         rotation_strategy='by_metric',
-        metric_column='timestamp'
+        metric_column="timestamp"
     )
 
-    # ISO 8601 timestamps, incrementing by 1 second each
-    ts_now = datetime.now()
-    logger.log({"endpoint": "/a", "timestamp": ts_now.isoformat()})
+    # Automatic timestamps increment between writes.
+    logger.log({"endpoint": "/a"})
     time.sleep(0.1)
-    logger.log({"endpoint": "/b", "timestamp": (datetime.now()).isoformat()})
+    logger.log({"endpoint": "/b"})
     time.sleep(0.1)
-    logger.log({"endpoint": "/c", "timestamp": (datetime.now()).isoformat()})
+    logger.log({"endpoint": "/c"})
     time.sleep(0.1)
-    logger.log({"endpoint": "/d", "timestamp": (datetime.now()).isoformat()})
+    logger.log({"endpoint": "/d"})
     time.sleep(0.1)
-    logger.log({"endpoint": "/e", "timestamp": (datetime.now()).isoformat()})
+    logger.log({"endpoint": "/e"})
     lines = read_log_file(log_path)
     assert len(lines) == 4
-    # All 4 entries should remain (rotation keeps closest values)
-    # Verify timestamps were parsed and stored correctly
     timestamps = [d['timestamp'] for d in lines]
-    # All should be valid ISO strings (properly parsed and kept)
     for ts in timestamps:
-        # Each should be parseable as a date
         datetime.fromisoformat(ts)
-    # Should have 4 unique timestamps (all different times were logged)
     assert len(set(timestamps)) == 4
 
 
@@ -564,7 +557,7 @@ def test_group_metric_rotation_with_timestamp(log_dir: Path):
     """Тестирует ротацию по группе и метрике с ISO 8601 метками ('by_group_metric')."""
     from datetime import timedelta
     log_path = log_dir / "group_metric_timestamp.csv"
-    logger = PLogger(log_path=log_path, header=["task_type", "duration"], max_entries=4,
+    logger = PLogger(log_path=log_path, header=["task_type", "duration"], max_entries=3,
                      rotation_strategy='by_group_metric', group_column='task_type', metric_column='duration')
     logger.log({"task_type": "A", "duration": 1.0});
     time.sleep(0.01)
@@ -577,13 +570,13 @@ def test_group_metric_rotation_with_timestamp(log_dir: Path):
     ts2 = datetime.now() + timedelta(seconds=1)
     logger.log({"task_type": "A", "duration": ts2.isoformat()})
     lines = read_log_file(log_path)
-    # Should have 4 entries (max_entries=4), with oldest timestamp removed from group A
-    assert len(lines) == 4
-    # Verify all durations were parsed correctly (both numeric and ISO timestamps)
-    # _parse_metric_value should handle both types (via logger instance)
-    for d in lines:
-        parsed = logger._parse_metric_value(d['duration'])
-        assert parsed is not None
+    # The fourth row triggers rotation inside group A, removing the older of ts1 and ts2.
+    assert len(lines) == 3
+    durations = [line['duration'] for line in lines]
+    assert ts1.isoformat() not in durations
+    assert ts2.isoformat() in durations
+    for duration in durations:
+        assert logger._parse_metric_value(duration) is not None
 
 
 def test_metric_rotation_timestamp_fallback(log_dir: Path):

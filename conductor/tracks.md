@@ -4,7 +4,7 @@
 
 ---
 
-- [ ] **Track: Добавить стратегию ротации по времени (by_time)**
+- [x] **Track: Поддержка ISO 8601 метрик в стратегиях `by_metric` и `by_group_metric`**
   *Ссылка: [./tracks/bytime_20260621/](./tracks/bytime_20260621/)*
 
 ---

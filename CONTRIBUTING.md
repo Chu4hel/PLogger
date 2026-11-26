@@ -1,10 +1,10 @@
 [Русская версия](docs/CONTRIBUTING_RU.md)
 
-# How to Contribute to chutils
+# How to Contribute to PLogger
 
 We're excited that you want to help improve the project! Every contribution is highly valued.
 
-This document provides a set of guidelines for contributing to `chutils`.
+This document provides a set of guidelines for contributing to `PLogger`.
 
 ## Code of Conduct
 
@@ -14,7 +14,7 @@ First and foremost, please review our [Code of Conduct](./CODE_OF_CONDUCT.md). W
 
 ### Reporting Bugs
 
-- Ensure the bug hasn't already been reported by checking the [Issues](https://github.com/Chu4hel/chutils/issues) section.
+- Ensure the bug hasn't already been reported by checking the [Issues](https://github.com/Chu4hel/PLogger/issues) section.
 - If you don't find a similar issue, create a new one. Be sure to include a clear title, a detailed description, and, if possible, a small code sample to reproduce the error.
 
 ### Suggesting Enhancements
@@ -25,28 +25,28 @@ First and foremost, please review our [Code of Conduct](./CODE_OF_CONDUCT.md). W
 
 We welcome your pull requests! Here’s how to do it right:
 
-1.  Fork the repository.
-2.  Create a new branch for your changes (`git checkout -b feature/amazing-feature`).
-3.  Make your changes and write tests for them if necessary.
-4.  Ensure all tests pass.
-5.  Submit a pull request to the `main` branch of our repository.
+1. Fork the repository.
+2. Create a new branch for your changes (`git checkout -b feature/amazing-feature`).
+3. Make your changes and write tests for them if necessary.
+4. Ensure all tests pass.
+5. Submit a pull request to the `master` branch of our repository.
 
 ## Development Environment Setup
 
-1.  Clone your forked repository:
-    ```bash
-    git clone https://github.com/YOUR_USERNAME/chutils.git
-    ```
+1. Clone your forked repository:
+   ```bash
+   git clone https://github.com/YOUR_USERNAME/PLogger.git
+   ```
 
-2.  Navigate to the project directory:
-    ```bash
-    cd chutils
-    ```
+2. Navigate to the project directory:
+   ```bash
+   cd PLogger
+   ```
 
-3.  Install dependencies using Poetry:
-    ```bash
-    poetry install
-    ```
+3. Install dependencies using Poetry:
+   ```bash
+   poetry install
+   ```
 
 ## Testing and Documentation
 
@@ -55,10 +55,7 @@ We welcome your pull requests! Here’s how to do it right:
   poetry run pytest
   ```
 
-- **View documentation locally**:
-  ```bash
-  poetry run mkdocs serve
-  ```
+- **Documentation**: The project documentation is written in Markdown. No documentation server or build step is configured.
 
 ## Code and Commit Style
 
