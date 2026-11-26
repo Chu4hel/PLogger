@@ -591,17 +591,17 @@ def test_metric_rotation_timestamp_fallback(log_dir: Path):
     log_path = log_dir / "metric_ts_fallback.csv"
     logger = PLogger(
         log_path=log_path,
-        header=["endpoint", "timestamp"],
+        header=["endpoint", "event_time"],
         max_entries=2,
         rotation_strategy='by_metric',
-        metric_column='timestamp'
+        metric_column='event_time'
     )
     # Invalid timestamp should be skipped, fallback to numeric or FIFO
-    logger.log({"endpoint": "/a", "timestamp": "not-a-date"})
+    logger.log({"endpoint": "/a", "event_time": "not-a-date"})
     time.sleep(0.01)
-    logger.log({"endpoint": "/b", "timestamp": "also-invalid"})
+    logger.log({"endpoint": "/b", "event_time": "also-invalid"})
     time.sleep(0.01)
-    logger.log({"endpoint": "/c", "timestamp": "another-bad"})
+    logger.log({"endpoint": "/c", "event_time": "another-bad"})
     lines = read_log_file(log_path)
     # With < 2 valid metrics, should fallback to FIFO - keep newest
     assert len(lines) == 2
