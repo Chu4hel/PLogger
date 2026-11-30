@@ -14,6 +14,7 @@
 - **Интеллектуальная ротация**: Встроенные стратегии (`by_metric`, `by_group_metric`) для сохранения наиболее значимых
   данных при достижении лимита лога.
 - **Валидация данных**: Необязательный кастомный валидатор проверяет и трансформирует записи перед записью.
+- **Таймер и оценка задач**: Опциональный API `plogger.tasks` учитывает параллельные задачи и прогнозирует длительность по истории CSV.
 - **Потокобезопасность**: Операции над одним экземпляром `PLogger` защищены блокировкой.
 - **Простота использования**: Лаконичный API для быстрой интеграции в любой проект.
 - **Запись в CSV**: Данные сохраняются в универсальном и легко читаемом формате CSV.
@@ -129,20 +130,51 @@ logger.log({"request_id": "abc-123", "latency_ms": "52.5", "status_code": 200})
 общими, поэтому валидатор не должен изменять их на месте, если такой побочный эффект недопустим. PLogger не зависит от
 Pydantic: пример выше необязателен, можно использовать любой вызываемый объект с совместимой сигнатурой.
 
-## Пример: оценка длительности задач
+## Управление задачами и оценка длительности
 
-[examples/task_estimator.py](../examples/task_estimator.py) — демонстрационное CLI, которое сохраняет длительности
-завершённых задач через PLogger и оценивает будущую работу.
+Опциональный модуль `plogger.tasks` управляет таймерами задач, сохраняет завершённые длительности через `PLogger` и
+прогнозирует похожую будущую работу. Несколько задач и несколько процессов могут безопасно использовать один каталог
+благодаря файловой блокировке.
+
+```python
+from pathlib import Path
+
+from plogger.tasks import TaskManager
+
+tasks = TaskManager(Path(".task-history"), retention_limit=1000)
+
+estimate = tasks.estimate("build")
+active = tasks.start("build")
+print(tasks.status(active.task_id).elapsed_seconds)
+completed = tasks.stop(active.task_id)
+
+for current in tasks.list_active():
+    print(current.task_id, current.task_type)
+
+with tasks.timing("review"):
+    perform_review()
+```
+
+`start()` возвращает только активную задачу; прогноз отдельно запрашивается через `estimate()`. При нескольких активных
+задачах `status()` и `stop()` требуют `task_id`. Если внутри `timing()` возникает исключение, задача отменяется, а её
+длительность не записывается.
+
+Оценка учитывает точное совпадение `task_type` и возвращает медиану, минимум, максимум, среднее, p90, выборочное
+стандартное отклонение, количество измерений и статус готовности. Медиана является основным ориентиром, а `max_seconds`
+описывает только наибольшую длительность среди сохранённых записей и не гарантирует верхнюю границу. По умолчанию для
+каждого типа сохраняется не более 1000 последних записей.
+
+[examples/task_estimator.py](../examples/task_estimator.py) — CLI-адаптер над этим модулем:
 
 ```bash
 poetry run python examples/task_estimator.py start "build"
-poetry run python examples/task_estimator.py status
-poetry run python examples/task_estimator.py stop
+poetry run python examples/task_estimator.py list
+poetry run python examples/task_estimator.py stop --task-id TASK_ID
 poetry run python examples/task_estimator.py --json estimate "build"
+poetry run python examples/task_estimator.py --retention 500 start "review"
 ```
 
-Глобальную опцию `--data-dir PATH` указывайте перед подкомандой, чтобы разделять проекты. Оценка использует медиану
-длительностей для того же типа задачи. При менее трёх измерениях статус — `preliminary`, при трёх и более — `ready`.
+Глобальную опцию `--data-dir PATH` указывайте перед подкомандой, чтобы разделять проекты.
 
 ## Документация
 

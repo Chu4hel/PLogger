@@ -14,6 +14,7 @@ from the rest.
 - **Intelligent Rotation**: Built-in strategies (`by_metric`, `by_group_metric`) to preserve the most significant data
   when the log limit is reached.
 - **Data Validation**: An optional custom validator can validate or transform records before they are written.
+- **Task Timing and Estimation**: An optional `plogger.tasks` API tracks concurrent tasks and forecasts durations from CSV history.
 - **Thread-Safety**: Operations on a single `PLogger` instance are protected by a lock.
 - **Ease of Use**: A concise API for quick integration into any project.
 - **CSV Logging**: Data is stored in a universal and easily readable CSV format.
@@ -128,20 +129,50 @@ The `strict_validation` parameter controls error handling:
 validator should not mutate nested objects in place if that side effect must be avoided. PLogger does not depend on
 Pydantic: the example above is optional and any callable with a compatible signature can be used.
 
-## Example: Task Duration Estimator
+## Task Management and Duration Estimation
 
-[examples/task_estimator.py](examples/task_estimator.py) is a demonstration CLI that stores completed task durations
-through PLogger and estimates future work.
+The optional `plogger.tasks` module manages task timing, stores completed durations through `PLogger`, and forecasts
+similar future work. Multiple tasks and multiple processes can safely share one data directory through a file lock.
+
+```python
+from pathlib import Path
+
+from plogger.tasks import TaskManager
+
+tasks = TaskManager(Path(".task-history"), retention_limit=1000)
+
+estimate = tasks.estimate("build")
+active = tasks.start("build")
+print(tasks.status(active.task_id).elapsed_seconds)
+completed = tasks.stop(active.task_id)
+
+for current in tasks.list_active():
+    print(current.task_id, current.task_type)
+
+with tasks.timing("review"):
+    perform_review()
+```
+
+`start()` returns only the active task; request a forecast separately with `estimate()`. `status()` and `stop()` require
+`task_id` when several tasks are active. If an exception escapes `timing()`, the task is cancelled and no duration is
+recorded.
+
+The estimate uses exact `task_type` matches and returns the median, minimum, maximum, mean, p90, sample standard
+deviation, sample count, and readiness status. The median is the primary estimate, while `max_seconds` only describes
+the largest duration currently retained—it is not a guaranteed upper bound. Retention defaults to the last 1000 records
+per task type.
+
+The CLI at [examples/task_estimator.py](examples/task_estimator.py) is a thin adapter over this module:
 
 ```bash
 poetry run python examples/task_estimator.py start "build"
-poetry run python examples/task_estimator.py status
-poetry run python examples/task_estimator.py stop
+poetry run python examples/task_estimator.py list
+poetry run python examples/task_estimator.py stop --task-id TASK_ID
 poetry run python examples/task_estimator.py --json estimate "build"
+poetry run python examples/task_estimator.py --retention 500 start "review"
 ```
 
-Use the global `--data-dir PATH` option before the subcommand to isolate projects. Estimates use the median duration
-for the same task type. The status is `preliminary` with fewer than three samples and `ready` with three or more.
+Use the global `--data-dir PATH` option before the subcommand to isolate projects.
 
 ## Documentation
 

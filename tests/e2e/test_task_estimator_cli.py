@@ -69,6 +69,14 @@ def write_state(data_dir: Path, state: dict[str, Any]) -> None:
     )
 
 
+def set_elapsed(data_dir: Path, task_id: str, seconds: float) -> None:
+    state = read_state(data_dir)
+    state["tasks"][task_id]["start_monotonic_ns"] = (
+        time.monotonic_ns() - round(seconds * 1_000_000_000)
+    )
+    write_state(data_dir, state)
+
+
 def read_history(data_dir: Path) -> list[dict[str, str]]:
     history_path = data_dir / "history.csv"
     if not history_path.exists():
@@ -107,12 +115,16 @@ def write_history(
         writer.writerows(rows)
 
 
-def complete_task(data_dir: Path, task_type: str, seconds: float) -> dict[str, Any]:
-    started = json_result(run_cli(data_dir, "start", task_type))
-    state = read_state(data_dir)
-    state["active"]["start_monotonic_ns"] = time.monotonic_ns() - round(seconds * 1_000_000_000)
-    write_state(data_dir, state)
-    completed = json_result(run_cli(data_dir, "stop"))
+def complete_task(
+    data_dir: Path,
+    task_type: str,
+    seconds: float,
+    retention: Optional[int] = None,
+) -> dict[str, Any]:
+    global_args = ("--retention", str(retention)) if retention is not None else ()
+    started = json_result(run_cli(data_dir, *global_args, "start", task_type))
+    set_elapsed(data_dir, started["task_id"], seconds)
+    completed = json_result(run_cli(data_dir, *global_args, "stop"))
     assert completed["task_id"] == started["task_id"]
     assert completed["duration_seconds"] == pytest.approx(seconds, abs=5)
     return completed
@@ -121,13 +133,20 @@ def complete_task(data_dir: Path, task_type: str, seconds: float) -> dict[str, A
 def test_help_and_empty_estimate_are_read_only(tmp_path: Path):
     data_dir = tmp_path / "missing"
     help_result = run_cli(data_dir, "--help")
-    for command in ("start", "status", "stop", "estimate"):
+    for command in ("start", "status", "list", "stop", "estimate"):
         assert command in help_result.stdout
+    assert "--retention" in help_result.stdout
 
     estimate = json_result(run_cli(data_dir, "estimate", "build"))
     assert estimate == {
         "task_type": "build",
         "estimate_seconds": None,
+        "median_seconds": None,
+        "min_seconds": None,
+        "max_seconds": None,
+        "mean_seconds": None,
+        "p90_seconds": None,
+        "stdev_seconds": None,
         "sample_count": 0,
         "status": "no_data",
     }
@@ -139,7 +158,7 @@ def test_full_lifecycle_across_processes(tmp_path: Path):
     started = json_result(run_cli(data_dir, "start", "image_processing"))
     assert started["status"] == "started"
     assert started["active"] is True
-    assert read_state(data_dir)["active"]["task_id"] == started["task_id"]
+    assert read_state(data_dir)["tasks"][started["task_id"]]["task_id"] == started["task_id"]
 
     status = json_result(run_cli(data_dir, "status"))
     assert status["active"] is True
@@ -152,7 +171,7 @@ def test_full_lifecycle_across_processes(tmp_path: Path):
     assert completed["recovered"] is False
     assert math.isfinite(completed["duration_seconds"])
     assert completed["duration_seconds"] >= 0
-    assert read_state(data_dir)["active"] is None
+    assert read_state(data_dir)["tasks"] == {}
 
     rows = read_history(data_dir)
     assert len(rows) == 1
@@ -171,23 +190,46 @@ def test_full_lifecycle_across_processes(tmp_path: Path):
     assert estimate["status"] == "preliminary"
     assert estimate["sample_count"] == 1
     assert estimate["estimate_seconds"] == pytest.approx(completed["duration_seconds"])
+    assert estimate["median_seconds"] == estimate["estimate_seconds"]
+    assert estimate["max_seconds"] == pytest.approx(completed["duration_seconds"])
+    assert estimate["stdev_seconds"] is None
 
 
-def test_invalid_transitions_preserve_state(tmp_path: Path):
+def test_ambiguous_transitions_preserve_state(tmp_path: Path):
     data_dir = tmp_path / "demo"
-    run_cli(data_dir, "start", "build")
+    first = json_result(run_cli(data_dir, "start", "build"))
+    second = json_result(run_cli(data_dir, "start", "review"))
+    assert first["task_id"] != second["task_id"]
     state_before = (data_dir / "active.json").read_bytes()
 
-    repeated = run_cli(data_dir, "start", "review", expected_code=3)
-    assert repeated.stdout == ""
-    assert json.loads(repeated.stderr)["error"]["code"] == "task_already_active"
-    assert (data_dir / "active.json").read_bytes() == state_before
+    for command in ("status", "stop"):
+        result = run_cli(data_dir, command, expected_code=3)
+        assert result.stdout == ""
+        assert json.loads(result.stderr)["error"]["code"] == "task_id_required"
+        assert (data_dir / "active.json").read_bytes() == state_before
 
     fresh_dir = tmp_path / "fresh"
     stopped = run_cli(fresh_dir, "stop", expected_code=4)
     assert stopped.stdout == ""
     assert json.loads(stopped.stderr)["error"]["code"] == "no_active_task"
     assert not fresh_dir.exists()
+
+
+def test_list_and_task_id_selection(tmp_path: Path):
+    data_dir = tmp_path / "demo"
+    first = json_result(run_cli(data_dir, "start", "build"))
+    second = json_result(run_cli(data_dir, "start", "review"))
+
+    listed = json_result(run_cli(data_dir, "list"))
+    assert {task["task_id"] for task in listed["tasks"]} == {first["task_id"], second["task_id"]}
+
+    selected = json_result(run_cli(data_dir, "status", "--task-id", first["task_id"]))
+    assert selected["task_type"] == "build"
+    completed = json_result(run_cli(data_dir, "stop", "--task-id", first["task_id"]))
+    assert completed["task_id"] == first["task_id"]
+    assert json_result(run_cli(data_dir, "status"))["task_id"] == second["task_id"]
+    json_result(run_cli(data_dir, "stop"))
+    assert json_result(run_cli(data_dir, "list")) == {"tasks": []}
 
 
 def test_projects_are_isolated_by_data_directory(tmp_path: Path):
@@ -213,6 +255,9 @@ def test_median_uses_only_the_same_task_type(tmp_path: Path):
     assert estimate["status"] == "ready"
     assert estimate["sample_count"] == 3
     assert estimate["estimate_seconds"] == pytest.approx(20, abs=5)
+    assert estimate["median_seconds"] == pytest.approx(20, abs=5)
+    assert estimate["min_seconds"] == pytest.approx(10, abs=5)
+    assert estimate["max_seconds"] == pytest.approx(100, abs=5)
 
     other = json_result(run_cli(data_dir, "estimate", "Build"))
     assert other["status"] == "no_data"
@@ -239,6 +284,19 @@ def test_two_samples_are_still_preliminary(tmp_path: Path):
     assert estimate["status"] == "preliminary"
     assert estimate["sample_count"] == 2
     assert estimate["estimate_seconds"] == pytest.approx(15, abs=5)
+    assert estimate["stdev_seconds"] is not None
+
+
+def test_retention_option_is_per_task_type(tmp_path: Path):
+    data_dir = tmp_path / "demo"
+    complete_task(data_dir, "build", 10, retention=1)
+    newest_build = complete_task(data_dir, "build", 20, retention=1)
+    newest_review = complete_task(data_dir, "review", 30, retention=1)
+
+    rows = read_history(data_dir)
+    assert [row["task_id"] for row in rows] == [newest_build["task_id"], newest_review["task_id"]]
+    assert json_result(run_cli(data_dir, "estimate", "build"))["sample_count"] == 1
+    assert json_result(run_cli(data_dir, "estimate", "review"))["sample_count"] == 1
 
 
 @pytest.mark.parametrize(
@@ -248,6 +306,7 @@ def test_two_samples_are_still_preliminary(tmp_path: Path):
         ("start", ""),
         ("start", "build", "--duration", "5"),
         ("unknown",),
+        ("--retention", "0", "start", "build"),
     ],
 )
 def test_usage_errors_do_not_create_data(tmp_path: Path, args: tuple[str, ...]):
@@ -261,15 +320,19 @@ def test_usage_errors_do_not_create_data(tmp_path: Path, args: tuple[str, ...]):
     "state_content",
     [
         "{not json",
-        json.dumps({"version": 99, "active": None}),
+        json.dumps({"version": 99, "tasks": {}}),
+        json.dumps({"version": 2, "tasks": []}),
         json.dumps(
             {
-                "version": 1,
-                "active": {
-                    "task_type": "build",
-                    "started_at": "2026-01-01T00:00:00+00:00",
-                    "start_monotonic_ns": 1,
-                },
+                "version": 2,
+                "tasks": {
+                    "abc": {
+                        "task_id": "abc",
+                        "task_type": "build",
+                        "started_at": "2026-01-01T00:00:00+00:00",
+                        "start_monotonic_ns": "bad",
+                    }
+                }
             }
         ),
         json.dumps(
@@ -280,17 +343,6 @@ def test_usage_errors_do_not_create_data(tmp_path: Path, args: tuple[str, ...]):
                     "task_type": "build",
                     "started_at": "not-a-date",
                     "start_monotonic_ns": 1,
-                },
-            }
-        ),
-        json.dumps(
-            {
-                "version": 1,
-                "active": {
-                    "task_id": "abc",
-                    "task_type": "build",
-                    "started_at": "2026-01-01T00:00:00+00:00",
-                    "start_monotonic_ns": "bad",
                 },
             }
         ),
@@ -306,6 +358,20 @@ def test_corrupt_active_state_is_not_discarded(tmp_path: Path, state_content: st
     assert result.stdout == ""
     assert json.loads(result.stderr)["error"]["code"] == "invalid_state"
     assert state_path.read_text(encoding="utf-8") == state_content
+
+
+def test_v1_state_is_lazily_migrated_by_cli(tmp_path: Path):
+    data_dir = tmp_path / "demo"
+    started = json_result(run_cli(data_dir, "start", "build"))
+    state = read_state(data_dir)
+    write_state(data_dir, {"version": 1, "active": state["tasks"][started["task_id"]]})
+    before = (data_dir / "active.json").read_bytes()
+
+    assert json_result(run_cli(data_dir, "status"))["task_id"] == started["task_id"]
+    assert (data_dir / "active.json").read_bytes() == before
+    json_result(run_cli(data_dir, "start", "review"))
+    assert read_state(data_dir)["version"] == 2
+    assert len(read_state(data_dir)["tasks"]) == 2
 
 
 @pytest.mark.parametrize("duration", ["-1", "NaN", "inf", "not-a-number"])
@@ -334,11 +400,11 @@ def test_wrong_history_schema_is_rejected(tmp_path: Path):
 
 def test_history_write_failure_preserves_active_task(tmp_path: Path):
     data_dir = tmp_path / "demo"
-    run_cli(data_dir, "start", "build")
+    started = json_result(run_cli(data_dir, "start", "build"))
     state_before = (data_dir / "active.json").read_bytes()
     (data_dir / "history.csv").mkdir()
 
-    result = run_cli(data_dir, "stop", expected_code=1)
+    result = run_cli(data_dir, "stop", "--task-id", started["task_id"], expected_code=1)
     assert result.stdout == ""
     assert json.loads(result.stderr)["error"]["code"] == "storage_error"
     assert (data_dir / "active.json").read_bytes() == state_before
@@ -347,7 +413,7 @@ def test_history_write_failure_preserves_active_task(tmp_path: Path):
 def test_stop_recovers_committed_history_without_duplicate(tmp_path: Path):
     data_dir = tmp_path / "demo"
     started = json_result(run_cli(data_dir, "start", "build"))
-    active = read_state(data_dir)["active"]
+    active = read_state(data_dir)["tasks"][started["task_id"]]
     row = make_history_row(
         started["task_id"],
         "build",
@@ -356,11 +422,11 @@ def test_stop_recovers_committed_history_without_duplicate(tmp_path: Path):
     )
     write_history(data_dir, [row])
 
-    recovered = json_result(run_cli(data_dir, "stop"))
+    recovered = json_result(run_cli(data_dir, "stop", "--task-id", started["task_id"]))
     assert recovered["status"] == "completed"
     assert recovered["recovered"] is True
     assert recovered["duration_seconds"] == 12
-    assert read_state(data_dir)["active"] is None
+    assert read_state(data_dir)["tasks"] == {}
     assert len(read_history(data_dir)) == 1
 
 
@@ -386,6 +452,10 @@ def test_human_output_is_usable(tmp_path: Path):
     assert "Активная задача" in status.stdout
     assert status.stderr == ""
 
+    listed = run_cli(data_dir, "list", json_output=False)
+    assert "Активные задачи" in listed.stdout
+    assert listed.stderr == ""
+
     stopped = run_cli(data_dir, "stop", json_output=False)
     assert "завершена" in stopped.stdout
     assert stopped.stderr == ""
@@ -393,4 +463,5 @@ def test_human_output_is_usable(tmp_path: Path):
     estimate = run_cli(data_dir, "estimate", "build", json_output=False)
     assert "Оценка" in estimate.stdout
     assert "предварительно" in estimate.stdout
+    assert "максимум" in estimate.stdout
     assert estimate.stderr == ""
