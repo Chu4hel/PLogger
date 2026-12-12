@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "chu4hel-plogger"
-version = "0.1.0"
+version = "0.2.0"
 description = "PLogger: A Python logging utility for CSV files with intelligent, metric-based rotation strategies to preserve significant data."
 authors = ["Chu4hel <106600877+Chu4hel@users.noreply.github.com>"]
 license = "MIT"
