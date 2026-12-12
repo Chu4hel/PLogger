@@ -26,7 +26,7 @@
 pip install chu4hel-plogger
 ```
 
-*(Примечание: пакет будет доступен после публикации на PyPI.)*
+Требуется Python 3.10 или новее.
 
 Имя для импорта в Python остаётся `plogger`.
 
@@ -169,6 +169,7 @@ with tasks.timing("review"):
 ```bash
 poetry run python examples/task_estimator.py start "build"
 poetry run python examples/task_estimator.py list
+poetry run python examples/task_estimator.py status --task-id TASK_ID
 poetry run python examples/task_estimator.py stop --task-id TASK_ID
 poetry run python examples/task_estimator.py --json estimate "build"
 poetry run python examples/task_estimator.py --retention 500 start "review"

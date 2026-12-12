@@ -60,7 +60,7 @@ We welcome your pull requests! Here’s how to do it right:
 ## Code and Commit Style
 
 - **Code Style**: We adhere to the PEP 8 standard. Please ensure your code complies with it.
-- **Docstrings**: All docstrings are written in **Google style**. Please follow this convention.
+- **Docstrings**: Write docstrings in **Google style** (with `Args:`, `Returns:` and `Raises:` sections where they apply). Not all existing docstrings follow it yet; new and changed code should.
 - **Commits**: We use [Conventional Commits](https://www.conventionalcommits.org/). This helps us maintain a clean and understandable change history.
   *Example: `feat(config): add support for .toml format` or `fix(logger): correct log rotation error`*
 

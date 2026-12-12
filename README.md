@@ -1,6 +1,6 @@
 # PLogger: An Intelligent Logger for Preserving What Matters Most
 
-[Русская версия README](docs/README_RU.md)
+[Русская версия README](https://github.com/Chu4hel/PLogger/blob/master/docs/README_RU.md)
 
 **PLogger** is a universal Python logger designed for collecting and analyzing performance metrics, experimental
 results, or any other structured data. Its main feature is intelligent rotation strategies that allow you to preserve
@@ -26,7 +26,7 @@ from the rest.
 pip install chu4hel-plogger
 ```
 
-*(Note: available after the package is published to PyPI.)*
+Requires Python 3.10 or newer.
 
 The Python import name remains `plogger`.
 
@@ -82,7 +82,7 @@ disable rotation.
   oldest row in that group is removed.
 
 "Oldest" means insertion order in the CSV, not the earliest value of a timestamp metric. See
-[Rotation priorities and algorithm notes](docs/ROTATION_PRIORITIES_RU.md) for the detailed rules.
+[Rotation priorities and algorithm notes](https://github.com/Chu4hel/PLogger/blob/master/docs/ROTATION_PRIORITIES_RU.md) for the detailed rules.
 
 ## Data Validation
 
@@ -162,11 +162,12 @@ deviation, sample count, and readiness status. The median is the primary estimat
 the largest duration currently retained—it is not a guaranteed upper bound. Retention defaults to the last 1000 records
 per task type.
 
-The CLI at [examples/task_estimator.py](examples/task_estimator.py) is a thin adapter over this module:
+The CLI at [examples/task_estimator.py](https://github.com/Chu4hel/PLogger/blob/master/examples/task_estimator.py) is a thin adapter over this module:
 
 ```bash
 poetry run python examples/task_estimator.py start "build"
 poetry run python examples/task_estimator.py list
+poetry run python examples/task_estimator.py status --task-id TASK_ID
 poetry run python examples/task_estimator.py stop --task-id TASK_ID
 poetry run python examples/task_estimator.py --json estimate "build"
 poetry run python examples/task_estimator.py --retention 500 start "review"
@@ -176,11 +177,11 @@ Use the global `--data-dir PATH` option before the subcommand to isolate project
 
 ## Documentation
 
-- [Russian README](docs/README_RU.md)
-- [Rotation priorities and algorithm notes (Russian)](docs/ROTATION_PRIORITIES_RU.md)
-- [Contributing guide](CONTRIBUTING.md)
-- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Russian README](https://github.com/Chu4hel/PLogger/blob/master/docs/README_RU.md)
+- [Rotation priorities and algorithm notes (Russian)](https://github.com/Chu4hel/PLogger/blob/master/docs/ROTATION_PRIORITIES_RU.md)
+- [Contributing guide](https://github.com/Chu4hel/PLogger/blob/master/CONTRIBUTING.md)
+- [Code of Conduct](https://github.com/Chu4hel/PLogger/blob/master/CODE_OF_CONDUCT.md)
 
 ## License
 
-The project is distributed under the [MIT License](LICENSE).
+The project is distributed under the [MIT License](https://github.com/Chu4hel/PLogger/blob/master/LICENSE).
